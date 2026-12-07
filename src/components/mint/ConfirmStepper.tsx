@@ -293,7 +293,8 @@ export default function ConfirmStepper({
             >
                  {t(isBridgePage ? "bridge_modal.confirm_step_title" : "mint_modal.confirm_step_title")}
             </Title>
-            {!isBridgePage &&
+            {/* Fireblocks is approved in the workspace, not a wallet app; its card says so */}
+            {!isBridgePage && !isFireblocks &&
                 <Text
                     className="my-5 text-16"
                     fw={400}

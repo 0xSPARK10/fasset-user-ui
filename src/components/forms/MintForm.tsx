@@ -12,6 +12,7 @@ import {
 	FocusTrap,
 } from "@mantine/core";
 import MintDestinationEditor from "@/components/forms/MintDestinationEditor";
+import FireblocksMintDestination from "@/components/mint/FireblocksMintDestination";
 import CryptoJS from "crypto-js";
 import { useForm, UseFormReturnType } from "@mantine/form";
 import { yupResolver } from "mantine-form-yup-resolver";
@@ -182,6 +183,9 @@ const MintForm = forwardRef<FormRef, IMintForm>(
 		// works only when the address has a registered tag.
 		const isFireblocksWithoutTag = (mode: "address" | "tag" | undefined): boolean =>
 			fAssetCoin.connectedWallet === WALLET.FIREBLOCKS && mode === "address" && !form.getValues().addressTag;
+
+		// Without a Flare wallet (Fireblocks on testnet) there is no own tag to register, so the generic editor stays
+		const hasFireblocksDestination = fAssetCoin.connectedWallet === WALLET.FIREBLOCKS && addressForTagLookup !== "";
 
 		const computeIsDisabled = (overrides: {
 			destinationAddress?: string;
@@ -638,10 +642,16 @@ const MintForm = forwardRef<FormRef, IMintForm>(
 						},
 					}}
 				/>
-				<MintDestinationEditor form={form} isAddressTagLoading={tagsByAddressQuery.isFetching} userTags={tagsByAddressQuery.data ?? []} onTagSelect={handleTagSelect} />
-				{!tagsByAddressQuery.isFetching && isFireblocksWithoutTag(destinationMode) &&
-					<FormAlert message={t("fireblocks.tag_required")} className="mt-3" />
-				}
+				{hasFireblocksDestination ? (
+					<FireblocksMintDestination form={form} tagsQuery={tagsByAddressQuery} />
+				) : (
+					<>
+						<MintDestinationEditor form={form} isAddressTagLoading={tagsByAddressQuery.isFetching} userTags={tagsByAddressQuery.data ?? []} onTagSelect={handleTagSelect} />
+						{!tagsByAddressQuery.isFetching && isFireblocksWithoutTag(destinationMode) &&
+							<FormAlert message={t("fireblocks.tag_required")} className="mt-3" />
+						}
+					</>
+				)}
 				<Divider
 					className="my-8"
 					styles={{

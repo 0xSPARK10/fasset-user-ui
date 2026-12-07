@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Checkbox, Code, CopyButton, FileInput, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Checkbox, CloseButton, Code, CopyButton, FileButton, FileInput, Group, Input, Paper, Select, Stack, Text, TextInput } from "@mantine/core";
+import { IconCheck } from "@tabler/icons-react";
 import { useForm } from "@mantine/form";
 import { yupResolver } from "mantine-form-yup-resolver";
 import * as yup from "yup";
@@ -9,7 +10,7 @@ import FAssetButton from "@/components/elements/FAssetButton";
 import FormAlert from "@/components/elements/FormAlert";
 import { useWeb3 } from "@/hooks/useWeb3";
 import { FXRP } from "@/config/coin";
-import { FIREBLOCKS_REGIONS, FireblocksVault, getEvmAssetId, isFireblocksRegion } from "@/core/fireblocks";
+import { FIREBLOCKS_REGIONS, FireblocksVault, getEvmAssetId, isFireblocksRegion, MAX_PRIVATE_KEY_FILE_BYTES } from "@/core/fireblocks";
 
 interface IFireblocksConnectModal {
     opened: boolean;
@@ -41,7 +42,8 @@ export default function FireblocksConnectModal({ opened, onClose }: IFireblocksC
     const { fireblocksConnector, mainToken, getConnectedCoin } = useWeb3();
     const [step, setStep] = useState<Step>("key");
     const [keyFile, setKeyFile] = useState<File | null>(null);
-    const [hasStoredKey, setHasStoredKey] = useState(false);
+    // undefined = no key saved in this browser
+    const [storedKey, setStoredKey] = useState<Awaited<ReturnType<typeof fireblocksConnector.getStoredKey>>>();
     const [vaults, setVaults] = useState<FireblocksVault[]>([]);
     const [vaultId, setVaultId] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState<string>();
@@ -64,8 +66,8 @@ export default function FireblocksConnectModal({ opened, onClose }: IFireblocksC
         setErrorMessage(undefined);
         setConnectFlare(true);
         fireblocksConnector
-            .hasKey()
-            .then(setHasStoredKey)
+            .getStoredKey()
+            .then(setStoredKey)
             .catch((error: unknown) => setErrorMessage(t(errorKey(error))));
     }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -84,8 +86,9 @@ export default function FireblocksConnectModal({ opened, onClose }: IFireblocksC
     const onKeyContinue = () => {
         void run(async () => {
             if (keyFile) {
-                await fireblocksConnector.importKey(await keyFile.text());
-                setHasStoredKey(true);
+                if (keyFile.size > MAX_PRIVATE_KEY_FILE_BYTES) throw new Error("fireblocks.key_invalid");
+                await fireblocksConnector.importKey(await keyFile.text(), keyFile.name);
+                setStoredKey({ keyFileName: keyFile.name });
                 setKeyFile(null);
             }
             setStep("apiKey");
@@ -112,13 +115,19 @@ export default function FireblocksConnectModal({ opened, onClose }: IFireblocksC
         });
     };
 
+    const storedKeyLabel = (): string => {
+        if (keyFile) return t("fireblocks.key_replace_selected", { name: keyFile.name });
+        if (storedKey?.keyFileName) return t("fireblocks.key_stored_named_label", { name: storedKey.keyFileName });
+        return t("fireblocks.key_stored_label");
+    };
+
     return (
         <FAssetModal opened={opened} onClose={() => onClose(false)} centered size="lg" title={t("fireblocks.connect_title")}>
             <FAssetModal.Body>
                 <Stack gap="md">
                     <FormAlert message={errorMessage} />
 
-                    {step === "key" && (
+                    {step === "key" && !storedKey && (
                         <>
                             <Text size="sm">{t("fireblocks.key_instructions")}</Text>
                             <Code block>{OPENSSL_COMMAND}</Code>
@@ -129,17 +138,42 @@ export default function FireblocksConnectModal({ opened, onClose }: IFireblocksC
                                     </FAssetButton>
                                 )}
                             </CopyButton>
-                            {hasStoredKey && <Text size="sm">{t("fireblocks.key_stored_note")}</Text>}
                             <FileInput
                                 id="fireblocks-key-file"
                                 label={t("fireblocks.key_file_label")}
+                                description={t("fireblocks.key_stays_local_note")}
+                                placeholder={t("fireblocks.key_file_placeholder")}
                                 accept=".key,.pem"
                                 clearable
                                 value={keyFile}
                                 onChange={setKeyFile}
                             />
-                            <Text size="xs" c="dimmed">{t("fireblocks.key_stays_local_note")}</Text>
                         </>
+                    )}
+
+                    {step === "key" && storedKey && (
+                        // A saved key is not a field to type into, so it shows as a status with a Replace action
+                        <Input.Wrapper label={t("fireblocks.key_file_label")} description={t("fireblocks.key_stays_local_note")}>
+                            <Paper withBorder radius="sm" p="xs" mt="xs">
+                                <Group justify="space-between" wrap="nowrap">
+                                    <Group gap="xs" wrap="nowrap" className="min-w-0">
+                                        <IconCheck size={16} className="flex-shrink-0" />
+                                        <Text size="sm" truncate>{storedKeyLabel()}</Text>
+                                    </Group>
+                                    {keyFile ? (
+                                        <CloseButton aria-label={t("fireblocks.key_replace_cancel")} onClick={() => setKeyFile(null)} />
+                                    ) : (
+                                        <FileButton onChange={setKeyFile} accept=".key,.pem">
+                                            {(props) => (
+                                                <FAssetButton variant="secondary" onClick={props.onClick}>
+                                                    {t("fireblocks.key_replace_button")}
+                                                </FAssetButton>
+                                            )}
+                                        </FileButton>
+                                    )}
+                                </Group>
+                            </Paper>
+                        </Input.Wrapper>
                     )}
 
                     {step === "apiKey" && (
@@ -147,6 +181,8 @@ export default function FireblocksConnectModal({ opened, onClose }: IFireblocksC
                             <TextInput
                                 id="fireblocks-api-key"
                                 label={t("fireblocks.api_key_label")}
+                                // The theme's grey uppercase input label would clash with the Select and key labels in this modal
+                                styles={{ label: { color: "var(--mantine-color-text)", textTransform: "none", fontWeight: 500 } }}
                                 autoComplete="off"
                                 {...form.getInputProps("apiKey")}
                                 error={form.errors.apiKey ? t(String(form.errors.apiKey)) : undefined}
@@ -191,12 +227,12 @@ export default function FireblocksConnectModal({ opened, onClose }: IFireblocksC
             <FAssetModal.Footer>
                 <Group grow className="w-full">
                     {step !== "key" && (
-                        <FAssetButton variant="secondary" onClick={() => setStep(step === "vault" ? "apiKey" : "key")}>
+                        <FAssetButton variant="secondary" size="sm" onClick={() => setStep(step === "vault" ? "apiKey" : "key")}>
                             {t("fireblocks.back_button")}
                         </FAssetButton>
                     )}
                     {step === "key" && (
-                        <FAssetButton onClick={onKeyContinue} loading={isLoading} disabled={!keyFile && !hasStoredKey}>
+                        <FAssetButton onClick={onKeyContinue} loading={isLoading} disabled={!keyFile && !storedKey}>
                             {t("fireblocks.continue_button")}
                         </FAssetButton>
                     )}

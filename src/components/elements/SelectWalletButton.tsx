@@ -16,6 +16,7 @@ import { INetwork } from "@/types";
 import { COINS } from "@/config/coin";
 import { WALLET } from "@/constants";
 import { getEvmAssetId } from "@/core/fireblocks";
+import { isWalletRequestPending } from "@/utils";
 import classes from "@/styles/components/elements/SelectWalletButton.module.scss";
 import FAssetButton from "@/components/elements/FAssetButton";
 
@@ -71,7 +72,7 @@ export default function SelectWalletButton({ wallet, disabled = false, selectNet
                     >
                         {t('connect_flr_modal.subtitle')}
                     </Title>
-                    <Text fw={300}>{t('connect_flr_modal.description_label')}</Text>
+                    <Text fw={300}>{t('connect_flr_modal.description_label', { wallet: wallet.name })}</Text>
                     <Divider
                         className="my-8"
                         classNames={{
@@ -137,11 +138,20 @@ export default function SelectWalletButton({ wallet, disabled = false, selectNet
             notifications.show({
                 title: t('select_wallet_button.error_title'),
                 color: 'red',
-                message: error.code === 4001 ? t('select_wallet_button.user_rejected_request_label') : (error?.name ?? error?.message)
+                message: getConnectErrorMessage(error)
             });
             walletConnectConnector.web3Modal?.closeModal();
             closeConnectWalletModal();
         }
+    }
+
+    const getConnectErrorMessage = (error: unknown): string => {
+        if (typeof error !== 'object' || error === null) return String(error);
+        if ('code' in error && error.code === 4001) return t('select_wallet_button.user_rejected_request_label');
+        // e.g. MetaMask's popup for this site is still open in another tab
+        if (isWalletRequestPending(error)) return t('errors.wallet_request_pending_label');
+        if ('name' in error && typeof error.name === 'string') return error.name;
+        return 'message' in error ? String(error.message) : '';
     }
 
     const onCloseSelectNetworkModal = async (networks: INetwork[], isConnected: boolean) => {

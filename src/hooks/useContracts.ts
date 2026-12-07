@@ -9,7 +9,7 @@ import {
 } from "@/abi";
 import { useWeb3 } from "@/hooks/useWeb3";
 import { XRP_NAMESPACE } from "@/config/networks";
-import { formatUnit, isWalletRequestBlocked } from "@/utils";
+import { formatUnit, isWalletAccountUnauthorized, isWalletRequestBlocked, isWalletRequestPending } from "@/utils";
 import { Fees } from "@/core/fees";
 import { createLogger, devError } from "@/utils/debug";
 import { BridgeChain, BridgeType, ICoin, INetwork, IUtxo } from "@/types";
@@ -69,6 +69,10 @@ function handleErrors(error: any) {
     } else if (isWalletRequestBlocked(error)) {
         // ethers wraps it as "could not coalesce error" — checked first so it gets its own message
         throw new Error(i18next.t('notifications.request_blocked_by_wallet_label'));
+    } else if (isWalletAccountUnauthorized(error)) {
+        throw new Error(i18next.t('errors.wallet_account_unauthorized_label'));
+    } else if (isWalletRequestPending(error)) {
+        throw new Error(i18next.t('errors.wallet_request_pending_label'));
     } else if (error.message.includes('could not coalesce error')) {
         throw new Error(i18next.t('errors.try_reconnecting_label'));
     } else if (error?.message?.includes('no such account')) {

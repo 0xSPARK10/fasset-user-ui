@@ -15,6 +15,7 @@ import {
     getWhitelistStatus,
     FireblocksRegion,
     FireblocksSession,
+    FireblocksStoredState,
     FireblocksVault,
     getEvmAssetId,
     getResponseId,
@@ -43,8 +44,8 @@ export interface FireblocksWhitelistTarget {
 }
 
 export interface IFireblocksConnector {
-    hasKey: () => Promise<boolean>;
-    importKey: (pem: string) => Promise<void>;
+    getStoredKey: () => Promise<Pick<FireblocksStoredState, "keyFileName"> | undefined>;
+    importKey: (pem: string, keyFileName: string) => Promise<void>;
     listVaults: (args: { apiKey: string; region: FireblocksRegion }) => Promise<FireblocksVault[]>;
     // connectFlare: the user ticked Flare in the connect modal (only offered where Fireblocks has the asset)
     connect: (args: { apiKey: string; region: FireblocksRegion; vaultId: string; connectFlare: boolean }) => Promise<void>;
@@ -120,10 +121,13 @@ export default function FireblocksConnector(): IFireblocksConnector {
         return response.json();
     };
 
-    const hasKey = async () => (await loadFireblocksState()) !== undefined;
+    const getStoredKey = async () => {
+        const state = await loadFireblocksState();
+        return state && { keyFileName: state.keyFileName };
+    };
 
-    const importKey = async (pem: string) => {
-        await saveFireblocksKey(pem);
+    const importKey = async (pem: string, keyFileName: string) => {
+        await saveFireblocksKey(pem, keyFileName);
         removeFireblocksCoins();
     };
 
@@ -415,7 +419,7 @@ export default function FireblocksConnector(): IFireblocksConnector {
     };
 
     return {
-        hasKey,
+        getStoredKey,
         importKey,
         listVaults,
         connect,

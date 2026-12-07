@@ -6,6 +6,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-11-30
+
+- MetaMask connect: a second click while MetaMask's popup is open no longer fails with "Request of type 'wallet_addEthereumChain' already pending" — it waits for the open request. If a MetaMask request for the site is still open elsewhere (e.g. another tab), the connect error reads "A request is already waiting in your wallet. Open your wallet, approve or reject it, then try again." instead of MetaMask's raw message
+- MetaMask: switching the account in MetaMask updates the connected address in the app (the handler threw "invalid address" and kept the old account)
+- Wallet: when MetaMask refuses a transaction because the site is no longer authorized for the account on that network (code 4100 — a MetaMask 13.55+ bug on a network the app added while the site was connected, e.g. bridging from a chain that was not in MetaMask), bridge, redeem, mint and pool actions say "Your wallet has not authorized this account on this network. Disconnect this site in your wallet (in MetaMask: Connected sites), connect again and try again." instead of "Could not coalesce error - Try reconnecting your wallet."; when a request of the same type is still waiting in the wallet (code -32002, "already pending") they say "A request is already waiting in your wallet. Open your wallet, approve or reject it, then try again."
+
+## [1.6.0] — 2026-11-23
+
+- Connect wallet: the "Flare Network Connection Required" notice names the wallet being connected (e.g. "Before connecting Fireblocks, …") — it always said "your Xaman wallet", also for Fireblocks on testnet
+- Fireblocks connect: when a private key is already saved, the key step shows only the saved key — its file name (e.g. "fireblocks.key · saved in this browser"; keys saved before this change read "Private key saved in this browser") with a Replace button — instead of the key-creation instructions, the OpenSSL command and an empty file field. A picked replacement shows as "<file> · replaces the saved key" (✕ keeps the saved key). The field is labeled "Private key file" (was "Private key file (fireblocks.key)", though the file can have any name), and the note that the key stays in the browser is shorter and sits under the label. A key file over 16 KB is rejected as not a valid key before it is read (a 4096-bit RSA key is about 3.3 KB)
+- Fireblocks: the connect step asks for an RSA key pair and gives the OpenSSL command as an example, noting that it is built into macOS and Linux and runs in Git Bash or WSL on Windows (was "Create a key pair on your computer with the command below.")
+- Fireblocks: the Mint confirm step no longer says "Please open your wallet app and confirm dialogue…" — Fireblocks is approved in the workspace and its payment card says so; before, the sentence stayed alone on screen for a moment after the transfer was approved
+- Fireblocks connect: Back is the same size as Continue, and the "API key ID" label matches the other labels in the modal (was grey uppercase)
+- My Tags: closing the Reserve tag modal with ✕ after the tag is reserved refreshes the tag list, like Done (before, ✕ left the list without the new tag until a reload)
+- Fireblocks: with a Flare wallet connected, the Mint form's destination row has no Edit — the mint always goes to the connected Flare wallet through its minting tag (Fireblocks pays XRP with a destination tag only, no memo). When the wallet has no tag, a "Register tag" button opens the tag reservation and, once the tag is reserved, fills it in and unlocks Next. Before, the form only said a tag is required and the user had to go to the Tags page. Fireblocks without a Flare wallet (testnet) keeps the old destination editor and notice
+
 ## [1.5.0] — 2026-11-23
 
 - Fireblocks: the `/fireblocks-proxy` relay answers 404 on deploys where Fireblocks is not in `ENABLED_WALLETS`, so it is not an open relay to the Fireblocks API

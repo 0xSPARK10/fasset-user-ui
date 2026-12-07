@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { WALLET } from "@/constants";
 import { useConnectedCoin } from "@/store/coin";
 import { ethers, JsonRpcSigner } from "ethers";
@@ -24,15 +24,26 @@ export default function MetaMaskConnector(): IMetaMaskConnector {
 
         //@ts-ignore
         const ethereum = window.ethereum;
-        ethereum.on('accountsChanged', (accounts: string[]) => {
-            const connectedCoins = localConnectedCoins.filter(coin => coin.address === ethers.getAddress(accounts[1]));
-            connectedCoins.forEach(connectedCoin => {
-                updateConnectedCoin(ethers.getAddress(accounts[1]), {
-                    ...connectedCoin,
-                    address: ethers.getAddress(accounts[0])
+        // MetaMask lists the selected account first; the array is empty when the wallet is locked
+        // or the site is disconnected in MetaMask — the app keeps its connection then
+        const onAccountsChanged = (accounts: string[]) => {
+            if (accounts.length === 0) return;
+            const selectedAddress = ethers.getAddress(accounts[0]);
+            localConnectedCoins
+                .filter(coin => coin.connectedWallet === WALLET.META_MASK)
+                .forEach(connectedCoin => {
+                    const address = connectedCoin.address;
+                    if (!address || address === selectedAddress) return;
+                    // updateConnectedCoin replaces every coin with this address, another wallet's too
+                    const isSharedWithOtherWallet = localConnectedCoins.some(coin =>
+                        coin.address === address && coin.connectedWallet !== WALLET.META_MASK
+                    );
+                    if (isSharedWithOtherWallet) return;
+                    updateConnectedCoin(address, { ...connectedCoin, address: selectedAddress });
                 });
-            });
-        })
+        };
+        ethereum.on('accountsChanged', onAccountsChanged);
+        return () => ethereum.removeListener('accountsChanged', onAccountsChanged);
     }, [localConnectedCoins]);
 
     const getAccounts = async() => {
@@ -68,7 +79,20 @@ export default function MetaMaskConnector(): IMetaMaskConnector {
         return [];
     }
 
-    const connect = async() => {
+    // A second click while MetaMask's popup is open joins the running connect instead of
+    // sending another request, which MetaMask rejects as "already pending"
+    const pendingConnect = useRef<Promise<boolean> | null>(null);
+
+    const connect = (): Promise<boolean> => {
+        if (!pendingConnect.current) {
+            pendingConnect.current = connectOnce().finally(() => {
+                pendingConnect.current = null;
+            });
+        }
+        return pendingConnect.current;
+    }
+
+    const connectOnce = async() => {
         //@ts-ignore
         const ethereum = window.ethereum;
         if (!ethereum) {

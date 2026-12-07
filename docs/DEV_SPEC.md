@@ -1,7 +1,7 @@
 ---
-doc_version: "1.58"
-app_version: "v1.5"
-last_updated: "2026-11-23"
+doc_version: "1.60"
+app_version: "v1.6"
+last_updated: "2026-11-30"
 ---
 
 # FAsset User UI — Developer Specification
@@ -170,6 +170,17 @@ WalletConnect request format: `` chainId: `${namespace}:${chainId}` ``
 
 Enabled wallets controlled by `ENABLED_WALLETS` env var.
 
+**MetaMask connect and network** (`connectors/MetaMaskConnector.ts`): connect calls `wallet_addEthereumChain` for the
+main chain **before** `eth_requestAccounts` — keep that order. Since MetaMask 13.55 (open bug
+[metamask-extension#47773](https://github.com/MetaMask/metamask-extension/issues/47773)) a network a **connected**
+site adds is permitted with no accounts, and every transaction on it fails with 4100; adding before the account grant
+avoids that for the main chain. `getSigner` switches first and adds only on 4902 (EIP-3326), so a remote chain the
+user does not have still hits the bug — `handleErrors` then shows the reconnect message (re-granting with `wallet_requestPermissions` and retrying is not
+implemented).
+A connect started while another is running returns the same promise (`pendingConnect`), so a double click does not
+fail with -32002 "already pending". `accountsChanged` moves the MetaMask-connected coins to the selected account
+(`accounts[0]`); an empty array (locked wallet) is ignored.
+
 ### Connector Interface
 
 ```ts
@@ -243,6 +254,9 @@ const connectedCoin = connectedCoins.find(coin => coin.type == fAssetCoin?.type)
 
 - `connectors/FireblocksConnector.ts`; pure rules in `core/fireblocks/`. Every API JWT is signed in the browser with the user's non-extractable key; requests go through the pass-through relay `/fireblocks-proxy/…` → `pages/api/fireblocks/[...path].ts` (Fireblocks has no CORS). The relay forwards only the paths in its `ALLOWED_ROUTES` and answers 404 when Fireblocks is not in `ENABLED_WALLETS` (`isWalletEnabled` in `config/enabledWallets.ts`, kept apart from `connectors.ts` so server code can use it).
 - **XRPL:** direct mint with a tag only — a `TRANSFER` to a whitelisted `EXTERNAL_WALLET` (core vault + tag), polled until `COMPLETED`.
+- **Mint destination:** with Fireblocks and a Flare wallet connected, `MintForm` renders `components/mint/FireblocksMintDestination.tsx` instead of `MintDestinationEditor` — no Edit, the mint always goes to the connected Flare wallet through its tag. Without a tag it shows the `tag_register_hint` alert and a "Register tag" button that opens `ReserveMintingTagModal`; the reserved tag is written to the form's `addressTag` at once (the tags API can lag behind the chain) and the tags query is refetched. A failed tags lookup offers no reservation. Fireblocks without a Flare wallet (testnet without MetaMask) keeps the generic editor. Wallet-specific UI like this lives in its own component swapped in by the parent, not in props of the shared one.
+- **`ReserveMintingTagModal`:** `onSuccess(tag)` gets the reserved tag and fires on close after success — Done or ✕.
+- **Key storage:** IndexedDB `fasset-fireblocks` holds the non-extractable `CryptoKey`, the key's file name (`keyFileName`, shown in the connect modal; keys saved before v1.6 have none) and the session. `getStoredKey()` returns `{ keyFileName }` or `undefined`. A key file over `MAX_PRIVATE_KEY_FILE_BYTES` (16 KB) is rejected before it is read. With a saved key the connect modal's key step shows only the key status + Replace (`FileButton`), without the key-creation instructions.
 - **Flare (EVM):** the connect modal's vault step lists the networks — XRPL (required) and, where Fireblocks has the asset and no other wallet holds the Flare side, Flare (ticked by default). With Flare ticked, connect also reads the vault's address for `getEvmAssetId(mainToken.type)` (creates the vault wallet if missing; any failure leaves Fireblocks XRPL-only) and connects the main token with `connectedWallet: Fireblocks` — unless another wallet already holds the Flare side. `getSigner()` returns a `VoidSigner` whose `sendTransaction` runs `populateTransaction` (estimateGas, so reverts fail before Fireblocks), creates a `CONTRACT_CALL` (contract as `ONE_TIME_ADDRESS`, `amount` = msg.value in FLR, `feeLevel: MEDIUM` + estimated `gasLimit` × 1.2, since approval can come hours later), polls until `COMPLETED` (a failed broadcast or revert ends as `FAILED`; polling stops after 2 h 15 min or on a revoked key), then returns `provider.getTransaction(hash)` from the Flare RPC so `tx.wait()` and receipt logs work as with any wallet.
 - Not supported: other chains (`getSigner(token)` for HyperEVM, Ethereum … throws `fireblocks.unsupported_chain`), EIP-712 / personal_sign, plain FLR transfers. On testnet Fireblocks has no Coston2 asset, so Fireblocks stays XRPL-only there and the "connect Flare first" gate applies.
 
@@ -1326,7 +1340,12 @@ default → error?.response?.data?.message ?? error.message
 `handleErrors` (`useContracts.ts`), used by every contract mutation, rethrows a translated `Error`:
 ABI custom error → `errors.abi_custom_error_label`; `isWalletRequestBlocked(error)` (`@/utils`: EIP-1193 `4100`
 with "spam filter" in the message — MetaMask blocks the site after several rejections in a row) →
-`notifications.request_blocked_by_wallet_label`; any other "could not coalesce error" → `errors.try_reconnecting_label`;
+`notifications.request_blocked_by_wallet_label`; `isWalletAccountUnauthorized(error)` (any other `4100` — the site's
+permission in MetaMask does not cover the account on the current network — the MetaMask 13.55+ bug on a network the
+connected site added, see MetaMask connect and network; `eth_estimateGas` passes, `eth_sendTransaction` fails;
+disconnecting the site in the wallet and reconnecting fixes it) → `errors.wallet_account_unauthorized_label`; `isWalletRequestPending(error)` (`-32002`, a
+request of the same type still waits in the wallet) → `errors.wallet_request_pending_label`; any other
+"could not coalesce error" → `errors.try_reconnecting_label`;
 `CALL_EXCEPTION` without `data` and without `receipt` ("missing revert data" — RPC down or a revert with no reason,
 indistinguishable) and ethers `NETWORK_ERROR` / `TIMEOUT` / `SERVER_ERROR` (RPC unreachable, timed out, HTTP 5xx / 429)
 → `errors.network_unavailable_label`. A mined tx that reverted has a `receipt` and keeps its own error.

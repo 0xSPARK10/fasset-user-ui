@@ -28,7 +28,7 @@ import FAssetButton from "@/components/elements/FAssetButton";
 interface IReserveMintingTagModal {
 	opened: boolean;
 	onClose: () => void;
-	onSuccess: () => void;
+	onSuccess: (tag: number) => void;
 }
 
 const STEP_INFO = 0;
@@ -126,8 +126,9 @@ export default function ReserveMintingTagModal({
 		isReserveRequestActive.current = false;
 	};
 
-	const handleDone = () => {
-		onSuccess();
+	// X after success must still report the tag, otherwise the caller keeps offering a new reservation
+	const handleClose = () => {
+		if (reservedTagNumber !== null) onSuccess(reservedTagNumber);
 		onClose();
 	};
 
@@ -139,7 +140,7 @@ export default function ReserveMintingTagModal({
 	return (
 		<FAssetModal
 			opened={opened}
-			onClose={onClose}
+			onClose={handleClose}
 			centered
 			size="lg"
 			title={t("reserve_minting_tag_modal.title")}
@@ -266,7 +267,7 @@ export default function ReserveMintingTagModal({
 			{currentStep === STEP_SUCCESS && (
 				<FAssetModal.Footer>
 					<FAssetButton
-						onClick={handleDone}
+						onClick={handleClose}
 						fullWidth
 						className="hover:text-white"
 					>

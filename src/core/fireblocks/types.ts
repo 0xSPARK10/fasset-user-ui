@@ -39,6 +39,8 @@ export interface FireblocksSession {
 export interface FireblocksStoredState {
     // Non-extractable: usable for signing, never readable as key material.
     privateKey: CryptoKey;
+    // Name of the file the key came from, shown so the user knows which key is saved; keys saved before have none
+    keyFileName?: string;
     session?: FireblocksSession;
 }
 

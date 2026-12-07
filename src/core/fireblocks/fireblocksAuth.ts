@@ -53,6 +53,9 @@ export async function signFireblocksJwt({
     return `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`;
 }
 
+// A 4096-bit RSA key in PEM is about 3.3 KB; the cap stops a wrong, huge file from being read into memory
+export const MAX_PRIVATE_KEY_FILE_BYTES = 16 * 1024;
+
 const PKCS8_PEM = /-----BEGIN PRIVATE KEY-----([A-Za-z0-9+/=\s]+)-----END PRIVATE KEY-----/; // gitleaks:allow (PEM header pattern, not a key)
 
 /**

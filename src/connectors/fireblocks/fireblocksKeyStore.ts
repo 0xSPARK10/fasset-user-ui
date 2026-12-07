@@ -50,9 +50,9 @@ async function saveFireblocksState(state: FireblocksStoredState): Promise<void> 
 }
 
 // A new key belongs to a new API user, so any saved session is dropped.
-export async function saveFireblocksKey(pem: string): Promise<void> {
+export async function saveFireblocksKey(pem: string, keyFileName: string): Promise<void> {
     const privateKey = await importFireblocksPrivateKey(pem);
-    await saveFireblocksState({ privateKey });
+    await saveFireblocksState({ privateKey, keyFileName });
 }
 
 export async function saveFireblocksSession(session: FireblocksSession | undefined): Promise<void> {
